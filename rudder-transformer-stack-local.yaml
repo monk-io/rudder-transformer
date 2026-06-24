@@ -1,0 +1,123 @@
+namespace: rudder-transformer
+
+stack-local-redis:
+  defines: runnable
+  inherits: rudder-transformer/stack-redis
+  metadata:
+    name: Rudder Transformer Local Stack Redis
+    description: |
+      Private Redis backing service for the local standalone Rudder Transformer verification flavor.
+      It is reachable only through Monk connections.
+    tags: rudderstack, transformer, redis, standalone, local
+    website: https://redis.io/
+    source: https://github.com/redis/redis
+    publisher: monk.io
+    private: false
+  variables:
+    redis_instance_name:
+      type: string
+      value: rudder-transformer-stack-local
+      description: Monk volume subdirectory used by the local stack Redis instance.
+    redis_password:
+      type: string
+      value: <- $stack-local-redis-password
+      env: REDIS_PASSWORD
+      description: Sensitive generated Redis password for the local stack verification flavor.
+  services:
+    redis-svc:
+      container: redis
+      port: 6379
+      protocol: tcp
+      publish: false
+      description: Private Redis endpoint consumed by the local transformer stack.
+  checks:
+    readiness:
+      code: tcp-check-service("rudder-transformer/stack-local-redis", "redis-svc")
+      period: 10
+      initialDelay: 10
+      attempts: 30
+
+stack-local-app:
+  defines: runnable
+  inherits: rudder-transformer/stack-app
+  metadata:
+    name: Rudder Transformer Local Standalone App
+    description: |
+      Local verification flavor of the standalone Rudder Transformer app. It publishes a non-privileged host
+      port because Monk ingress is unavailable on local targets.
+    tags: rudderstack, transformer, redis, standalone, local
+    website: https://www.rudderstack.com/
+    source: https://github.com/rudderlabs/rudder-transformer
+    publisher: monk.io
+    private: false
+  variables:
+    redis-host:
+      type: string
+      env: REDIS_HOST
+      value: <- connection-hostname("redis")
+      description: Redis hostname supplied by the local stack Redis connection.
+    redis-port:
+      type: int
+      env: REDIS_PORT
+      value: <- connection-port("redis")
+      description: Redis port supplied by the local stack Redis connection.
+    redis-password:
+      type: string
+      env: REDIS_PASSWORD
+      value: <- $stack-local-redis-password
+      description: Sensitive generated Redis password shared with the private local stack Redis service.
+    host-port:
+      type: int
+      value: 29091
+      description: Non-privileged host port published for local standalone stack verification.
+  services:
+    http:
+      container: transformer
+      port: <- $port
+      protocol: tcp
+      publish: true
+      host-port: <- $host-port
+      description: Published local transformer HTTP endpoint for external health verification.
+    metrics:
+      container: transformer
+      port: <- $metrics-port
+      protocol: tcp
+      publish: false
+      description: Private transformer metrics endpoint.
+  connections:
+    redis:
+      runnable: rudder-transformer/stack-local-redis
+      service: redis-svc
+      description: Private Redis service connected to the local transformer stack.
+  depends:
+    wait-for:
+      runnables:
+        - rudder-transformer/stack-local-redis
+      timeout: 180
+  checks:
+    readiness:
+      code: http-get-service("rudder-transformer/stack-local-app", "http", "/health") get-member("status") 200 eq?
+      period: 10
+      initialDelay: 30
+      attempts: 40
+
+stack-local:
+  defines: process-group
+  metadata:
+    name: Rudder Transformer Local Standalone Stack
+    description: |
+      Local deployment flavor of the standalone Rudder Transformer stack with private Redis and a published
+      non-privileged HTTP port for external health verification.
+    tags: rudderstack, transformer, redis, standalone, local
+    website: https://www.rudderstack.com/
+    source: https://github.com/rudderlabs/rudder-transformer
+    publisher: monk.io
+    private: false
+  variables:
+    stack-local-redis-password:
+      type: string
+      value: <- random-uuid
+      description: Sensitive generated Redis password for the local stack verification flavor.
+  runnable-list:
+    - rudder-transformer/stack-local-redis
+    - rudder-transformer/stack-local-app

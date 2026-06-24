@@ -1,0 +1,126 @@
+namespace: rudder-transformer
+
+stack-redis:
+  defines: runnable
+  inherits: redis/redis
+  metadata:
+    name: Rudder Transformer Stack Redis
+    description: |
+      Private Redis backing service for the production-oriented standalone Rudder Transformer stack.
+      It inherits the Monk catalog `redis/redis` package and is not published to the host or internet.
+    tags: rudderstack, transformer, redis, standalone, production
+    website: https://redis.io/
+    source: https://github.com/redis/redis
+    publisher: monk.io
+    private: false
+  variables:
+    redis_instance_name:
+      type: string
+      value: rudder-transformer-stack
+      description: Monk volume subdirectory used by the production stack Redis instance.
+    redis_empty_password:
+      type: string
+      value: "no"
+      env: ALLOW_EMPTY_PASSWORD
+      description: Disables unauthenticated Redis access for the production stack.
+    redis_password:
+      type: string
+      value: <- $stack-redis-password
+      env: REDIS_PASSWORD
+      description: Sensitive generated Redis password for this stack. Inheriting production templates that need stable credentials should set secret("redis-password").
+  services:
+    redis-svc:
+      container: redis
+      port: 6379
+      protocol: tcp
+      publish: false
+      description: Private Redis endpoint consumed by the production transformer stack.
+  checks:
+    readiness:
+      code: tcp-check-service("rudder-transformer/stack-redis", "redis-svc")
+      period: 10
+      initialDelay: 10
+      attempts: 30
+
+stack-app:
+  defines: runnable
+  inherits: rudder-transformer/base
+  metadata:
+    name: Rudder Transformer Standalone App
+    description: |
+      Production-oriented Rudder Transformer application connected to private Redis. The HTTP API is intended
+      to be exposed through Monk ingress on ingress-capable targets only.
+    tags: rudderstack, transformer, redis, standalone, production
+    website: https://www.rudderstack.com/
+    source: https://github.com/rudderlabs/rudder-transformer
+    publisher: monk.io
+    private: false
+  variables:
+    redis-host:
+      type: string
+      env: REDIS_HOST
+      value: <- connection-hostname("redis")
+      description: Redis hostname supplied by the production stack Redis connection.
+    redis-port:
+      type: int
+      env: REDIS_PORT
+      value: <- connection-port("redis")
+      description: Redis port supplied by the production stack Redis connection.
+    redis-password:
+      type: string
+      env: REDIS_PASSWORD
+      value: <- $stack-redis-password
+      description: Sensitive generated Redis password shared with the private production stack Redis service.
+  services:
+    http:
+      container: transformer
+      port: <- $port
+      protocol: tcp
+      publish: false
+      ingress-routes:
+        web:
+          path-prefix: /
+      description: Transformer HTTP API exposed through Monk ingress for production deployments.
+    metrics:
+      container: transformer
+      port: <- $metrics-port
+      protocol: tcp
+      publish: false
+      description: Private transformer metrics endpoint.
+  connections:
+    redis:
+      runnable: rudder-transformer/stack-redis
+      service: redis-svc
+      description: Private Redis service connected to the production transformer stack.
+  depends:
+    wait-for:
+      runnables:
+        - rudder-transformer/stack-redis
+      timeout: 180
+  checks:
+    readiness:
+      code: http-get-service("rudder-transformer/stack-app", "http", "/health") get-member("status") 200 eq?
+      period: 10
+      initialDelay: 30
+      attempts: 40
+
+stack:
+  defines: process-group
+  metadata:
+    name: Rudder Transformer Standalone Stack
+    description: |
+      Secure production-oriented standalone Rudder Transformer stack with private Redis and transformer HTTP
+      exposed only through Monk ingress. Use rudder-transformer/stack-local for local verification.
+    tags: rudderstack, transformer, redis, standalone, production
+    website: https://www.rudderstack.com/
+    source: https://github.com/rudderlabs/rudder-transformer
+    publisher: monk.io
+    private: false
+  variables:
+    stack-redis-password:
+      type: string
+      value: <- random-uuid
+      description: Sensitive generated Redis password for the production stack. Inheriting templates should replace this with secret("redis-password") for stable credentials.
+  runnable-list:
+    - rudder-transformer/stack-redis
+    - rudder-transformer/stack-app

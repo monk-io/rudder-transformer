@@ -1,0 +1,105 @@
+namespace: rudder-transformer
+
+base:
+  defines: runnable
+  metadata:
+    name: Rudder Transformer
+    description: |
+      Reusable RudderStack transformer service component using the public rudderstack/rudder-transformer image.
+      The clustered/default runtime expects a Redis-compatible backing service for shared state and coordination.
+      Compose with self-hosted `redis/redis` from the Monk catalog or another Redis package by setting REDIS_HOST
+      and REDIS_PORT from a Monk connection. CONFIG_BACKEND_URL points at the external RudderStack API and is not
+      modeled as a deployable dependency.
+    tags: rudderstack, transformer, customer-data, cdp, component
+    website: https://www.rudderstack.com/
+    source: https://github.com/rudderlabs/rudder-transformer
+    publisher: monk.io
+    private: false
+  variables:
+    image-tag:
+      type: string
+      value: "1.139.0-arm64"
+      description: Public rudderstack/rudder-transformer Docker image tag. Set to "1.139.0" for a multi-architecture tag when the deployment target supports it.
+    port:
+      type: int
+      env: PORT
+      value: 9090
+      description: HTTP port the transformer listens on inside the container.
+    metrics-port:
+      type: int
+      env: METRICS_PORT
+      value: 9091
+      description: Metrics HTTP port used when STATS_CLIENT is set to prometheus.
+    enable-functions:
+      type: bool
+      env: ENABLE_FUNCTIONS
+      value: true
+      description: Enables user transformation functions in the transformer runtime.
+    cluster-enabled:
+      type: bool
+      env: CLUSTER_ENABLED
+      value: true
+      description: Enables the default clustered transformer runtime.
+    num-procs:
+      type: int
+      env: NUM_PROCS
+      value: 1
+      description: Number of worker processes used by the clustered transformer runtime.
+    config-backend-url:
+      type: string
+      env: CONFIG_BACKEND_URL
+      value: https://api.rudderstack.com
+      description: External RudderStack API endpoint used for transformer configuration lookup.
+    use-redis-db:
+      type: bool
+      env: USE_REDIS_DB
+      value: true
+      description: Enables Redis-backed shared state where transformer source flows use it.
+    redis-host:
+      type: string
+      env: REDIS_HOST
+      value: ""
+      description: Redis hostname. Inheriting templates should set this with connection-hostname("redis").
+    redis-port:
+      type: int
+      env: REDIS_PORT
+      value: 6379
+      description: Redis port. Inheriting templates should set this with connection-port("redis").
+    redis-password:
+      type: string
+      env: REDIS_PASSWORD
+      value: ""
+      description: Sensitive Redis password. Inheriting production templates should set this with secret("redis-password").
+    redis-username:
+      type: string
+      env: REDIS_USERNAME
+      value: ""
+      description: Optional Redis ACL username when the connected Redis service requires one.
+    redis-expiry-time-in-sec:
+      type: int
+      env: REDIS_EXPIRY_TIME_IN_SEC
+      value: 3600
+      description: Default TTL in seconds for values the transformer writes to Redis.
+    log-level:
+      type: string
+      env: LOG_LEVEL
+      value: warn
+      description: Transformer log level.
+  containers:
+    transformer:
+      image: rudderstack/rudder-transformer
+      image-tag: <- $image-tag
+      restart: unless-stopped
+  services:
+    http:
+      container: transformer
+      port: <- $port
+      protocol: tcp
+      publish: false
+      description: Transformer HTTP API and health endpoint.
+    metrics:
+      container: transformer
+      port: <- $metrics-port
+      protocol: tcp
+      publish: false
+      description: Transformer metrics endpoint when prometheus metrics are enabled.
