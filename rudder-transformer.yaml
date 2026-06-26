@@ -18,7 +18,7 @@ base:
   variables:
     image-tag:
       type: string
-      value: "1.139.0-arm64"
+      value: "1.139.0"
       description: Public rudderstack/rudder-transformer Docker image tag. Set to "1.139.0" for a multi-architecture tag when the deployment target supports it.
     port:
       type: int
