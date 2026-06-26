@@ -1,0 +1,6 @@
+LOAD rudder-transformer.yaml
+LOAD rudder-transformer-example.yaml
+LOAD rudder-transformer-stack.yaml
+LOAD rudder-transformer-stack-local.yaml
+
+ENTRY rudder-transformer/stack-local
