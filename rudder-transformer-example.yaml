@@ -80,7 +80,6 @@ example-app:
       container: transformer
       port: <- $port
       protocol: tcp
-      publish: true
       host-port: <- $host-port
       description: Published local transformer HTTP service for external health verification.
     metrics:
